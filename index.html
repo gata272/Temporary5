@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>配布ソース生成 — 仮設工房</title>
+<title>配布ソース生成</title>
 <meta name="description" content="GitHub ReleaseのIPAから、SideStore / LiveContainer / AltStore互換のapps.jsonを生成します。">
 <!--
-  配布ソース生成 (Temporary Lab)
+  配布ソース生成
   ソースJSON仕様の出典:
   - AltStore公式「Make A Source」 https://faq.altstore.io/developers/make-a-source
     (Source/Apps/App Versions/App Permissions の必須キー、versionsの順序=最新判定、
@@ -21,27 +21,40 @@
 <style>
 :root{
   --bg:#faf8f4; --surface:#ffffff; --ink:#1c1a17; --muted:#6f6a61;
-  --line:#e3ded3; --accent:#c73e1d; --accent-ink:#ffffff;
+  --surface-2:#f3f0e8; --line:rgb(28 26 23 / .08);
+  --accent:#c73e1d; --accent-ink:#ffffff;
   --ok:#2e7d4f; --warn:#9a6a00; --err:#b3261e;
-  --glass:rgba(250,248,244,.72); --glass-line:rgba(28,26,23,.12);
+  --glass:rgb(255 255 255 / .55); --glass-line:rgb(255 255 255 / .65);
+  --glass-rim:rgb(255 255 255 / .8);
+  --glass-shadow:0 12px 32px rgb(60 45 25 / .14),0 2px 8px rgb(60 45 25 / .08);
+  --ease:cubic-bezier(.32,.72,.24,1);
 }
 @media (prefers-color-scheme:dark){
   :root{ --bg:#16140f; --surface:#201d17; --ink:#f0ece2; --muted:#a39c8d;
-    --line:#37332a; --accent:#e05a35; --ok:#5cb87f; --warn:#d9a83c; --err:#e5736b;
-    --glass:rgba(32,29,23,.72); --glass-line:rgba(240,236,226,.16); }
+    --surface-2:#2a261e; --line:rgb(240 236 226 / .1);
+    --accent:#e05a35; --ok:#5cb87f; --warn:#d9a83c; --err:#e5736b;
+    --glass:rgb(44 40 32 / .55); --glass-line:rgb(255 255 255 / .14);
+    --glass-rim:rgb(255 255 255 / .22);
+    --glass-shadow:0 12px 32px rgb(0 0 0 / .45),0 2px 8px rgb(0 0 0 / .3); }
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;color:var(--ink);line-height:1.7;font-size:16px;
+body{margin:0;color:var(--ink);line-height:1.7;font-size:16px;background:var(--bg);
   font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+/* ガラスの下を透ける、静かな色の気配（朱色と暖色の淡い塊だけ） */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   background:
-    radial-gradient(560px 360px at 85% -80px, rgba(199,62,29,.07), rgba(199,62,29,0) 70%),
-    var(--bg);
-  font-variant-numeric:tabular-nums}
+    radial-gradient(560px 380px at 85% -5%, rgb(199 62 29 / .10), transparent 65%),
+    radial-gradient(640px 440px at -10% 30%, rgb(214 164 65 / .10), transparent 65%)}
+@media (prefers-color-scheme:dark){
+  body::before{background:
+    radial-gradient(560px 380px at 85% -5%, rgb(224 90 53 / .14), transparent 65%),
+    radial-gradient(640px 440px at -10% 30%, rgb(214 164 65 / .08), transparent 65%)}
+}
 .wrap{max-width:880px;margin:0 auto;padding:40px 24px 160px}
-header{border-bottom:2px solid var(--ink);padding-bottom:24px}
-.kicker{font-size:12px;letter-spacing:.18em;color:var(--muted);margin:0 0 8px}
-h1{font-size:36px;line-height:1.25;margin:0;font-weight:700}
+header{border-bottom:1px solid var(--line);padding-bottom:24px}
+h1{font-size:36px;line-height:1.25;margin:0;font-weight:600;letter-spacing:-.01em}
 .lede{color:var(--muted);margin:16px 0 0;max-width:38em}
 h2{font-size:20px;margin:40px 0 8px;line-height:1.4}
 h2 .step{color:var(--accent);margin-right:8px}
@@ -49,7 +62,7 @@ h2 .step{color:var(--accent);margin-right:8px}
 label{display:block;font-size:13px;color:var(--muted);margin:16px 0 4px}
 input[type=text],input[type=url],input[type=number],textarea,select{
   width:100%;min-height:44px;padding:8px 12px;font:inherit;font-size:15px;
-  color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px}
+  color:var(--ink);background:var(--surface-2);border:1px solid transparent;border-radius:12px}
 textarea{line-height:1.6;resize:vertical}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
@@ -62,53 +75,64 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-
 .spacer{flex:1}
 button{font:inherit;min-height:44px;padding:8px 16px;border-radius:999px;cursor:pointer;
   border:1px solid var(--line);background:var(--surface);color:var(--ink);
-  transition:transform .18s ease, background .18s ease}
+  -webkit-tap-highlight-color:transparent;
+  transition:transform .15s var(--ease), background .2s var(--ease)}
 button:active{transform:scale(.97)}
-button.primary{background:var(--accent);border-color:transparent;color:var(--accent-ink);font-weight:600}
+button.primary{background:rgb(199 62 29 / .92);border-color:transparent;color:var(--accent-ink);font-weight:600;
+  box-shadow:0 10px 24px rgb(199 62 29 / .28),inset 0 1px 0 rgb(255 255 255 / .45),inset 0 -1px 0 rgb(0 0 0 / .12)}
 button.small{min-height:44px;padding:4px 14px;font-size:14px}
 button:disabled{opacity:.45;cursor:default}
 details{margin-top:8px}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted);font-size:14px}
-pre{background:var(--surface);border:1px solid var(--line);border-radius:12px;
+pre{background:var(--surface-2);border:1px solid var(--line);border-radius:20px;
   padding:16px;overflow:auto;font-size:12.5px;line-height:1.6;max-height:480px;
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
 .note{border-left:3px solid var(--accent);padding:4px 0 4px 16px;margin:16px 0;color:var(--muted);font-size:14px}
-.note b{color:var(--ink)}
+.note b{color:var(--ink);font-weight:600}
 ul.checks{list-style:none;padding:0;margin:16px 0;font-size:14px}
 ul.checks li{padding:4px 0;border-bottom:1px solid var(--line)}
 ul.checks .ng{color:var(--err)} ul.checks .fine{color:var(--ok)}
 ol.guide{padding-left:1.4em;margin:8px 0}
 ol.guide li{margin:8px 0}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;word-break:break-all;
-  background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+  background:var(--surface-2);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
 a.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:999px;
-  border:1px solid var(--line);background:var(--surface);color:var(--ink);text-decoration:none}
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);text-decoration:none;
+  -webkit-tap-highlight-color:transparent;transition:transform .15s var(--ease),background .2s var(--ease)}
 a.btn:active{transform:scale(.97)}
 .bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));
   width:min(880px,calc(100% - 32px));z-index:10;
   display:flex;gap:8px;align-items:center;padding:8px;border-radius:28px;
   background:var(--glass);border:1px solid var(--glass-line);
   backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 12px 32px rgba(0,0,0,.14)}
+  box-shadow:var(--glass-shadow),inset 0 1px 0 var(--glass-rim),inset 0 -1px 0 rgb(255 255 255 / .12)}
 .bar button{flex:1;border-radius:20px;white-space:nowrap}
-.bar .msg{flex:2;font-size:13px;color:var(--muted);padding:0 8px;min-width:0;
+.bar .msg{flex:2;font-size:13px;color:var(--ink);opacity:.75;padding:0 8px;min-width:0;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:640px){.bar .msg{display:none}}
 footer{margin-top:40px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:16px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-transparency:reduce){
+  .bar{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}
+}
+@supports not (backdrop-filter:blur(1px)){
+  .bar{background:var(--surface)}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important}
+  button:active,a.btn:active{transform:none}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <p class="kicker">TEMPORARY LAB</p>
   <h1>配布ソース生成</h1>
   <p class="lede">GitHub Releaseに置いたIPAから、SideStore・LiveContainer・AltStoreで購読できる <code>apps.json</code> を作ります。新しいバージョンをReleaseに公開してここで再生成すれば、端末側に更新として現れます。</p>
 </header>
 
 <h2><span class="step">1</span>ソースとリポジトリ</h2>
-<p class="sub">設定はこの端末に保存されます。bundle IDは各アプリのInfo.plistと完全一致が必要です（初期値は推測なので確認してください）。</p>
+<p class="sub">設定はこの端末に保存されます。初期候補のbundle IDは確認済みの実値です。自分で追加したアプリは、Info.plistの値と完全一致させてください。</p>
 <div class="grid2">
   <div><label for="srcName">ソース名</label><input type="text" id="srcName"></div>
   <div><label for="srcId">ソース識別子（後から変えると購読側で再追加が必要）</label><input type="text" id="srcId"></div>
@@ -140,7 +164,7 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;border-top:1px solid va
 
 <h2><span class="step">4</span>公開して購読する</h2>
 <ol class="guide">
-  <li>生成した <code>apps.json</code> をTemporaryリポジトリのルートに置く（GHUploaderやGitHubのWeb編集で可）。GitHub Pagesが有効なら <code id="guideUrl"></code> で公開されます</li>
+  <li>生成した <code>apps.json</code> をTemporary5リポジトリのルートに置く（GHUploaderやGitHubのWeb編集で可）。GitHub Pagesが有効なら <code id="guideUrl"></code> で公開されます</li>
   <li><b>SideStore</b>: 下のボタンで追加するか、Sourcesタブの「+」にURLを貼る</li>
   <li><b>LiveContainer</b>: Sources画面の「+」にURLを貼る（AltStore互換ソースに対応しています）</li>
   <li><b>AltStore</b>: 下のボタンで追加するか、Sourcesタブの「+」にURLを貼る</li>
@@ -153,7 +177,7 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;border-top:1px solid va
 </div>
 <div class="note"><b>権限の申告について。</b>AltStoreは <code>appPermissions</code> の申告とIPAの中身を照合し、食い違うとインストールを拒否します。マイク・カメラ・写真などを使うアプリは、各リポジトリの詳細欄にプライバシーキーと説明文（Info.plistと一字一句同じもの）を書いてください。公証アプリ用の <code>marketplaceID</code> は入れません（入れるとSideStoreが公証ソースと誤認します）。</div>
 
-<footer>配布ソース生成 — Temporary Lab / 仕様出典: AltStore公式 Make A Source、SideStore公式 App Sources</footer>
+<footer>配布ソース生成 / 仕様出典: AltStore公式 Make A Source、SideStore公式 App Sources</footer>
 </div>
 
 <div class="bar" role="toolbar" aria-label="操作">
@@ -317,15 +341,16 @@ var DEFAULTS = {
   sourceName: "たの自作アプリ",
   sourceId: "com.example.gata272.source",
   owner: "gata272",
-  sourceURL: "https://gata272.github.io/Temporary/apps.json",
+  sourceURL: "https://gata272.github.io/Temporary5/apps.json",
   sourceDescription: "自作IPAの配布ソース。GitHub Actionsでビルドした未署名IPAを公開しています。",
   repos: [
+    {repo:"Temporary", name:"出荷前検査", bundleId:"com.example.inspector", description:"IPAやプロジェクトZIPの拡張混入・アイコン・scheme不一致・秘密情報を検査するアプリ。", privacy:"", category:"developer"},
+    {repo:"Temporary2", name:"長文マイニング", bundleId:"com.example.passagemining", description:"英文の未知語をタップして、正誤トレーナー用カードを書き出すアプリ。", privacy:"", category:"utilities"},
+    {repo:"Temporary3", name:"聴取考古学", bundleId:"com.example.listeningarchaeology", description:"Spotify再生履歴から、あの日の再生や埋もれた名曲を掘り起こすアプリ。", privacy:"", category:"entertainment"},
+    {repo:"Temporary4", name:"ガチャ履歴メモ", bundleId:"com.example.gachamemo", description:"原神・スターレイル・ゼンゼロのガチャ記録と天井カウンタのメモ。", privacy:"", category:"utilities"},
+    {repo:"Temporary6", name:"全曲制覇率", bundleId:"com.example.discographycompletion", description:"好きなアーティストのカタログのうち何曲聴いたかと未聴曲の一覧。", privacy:"", category:"entertainment"},
     {repo:"GlassRain", name:"ガラスの雨", bundleId:"com.example.glassrain", description:"再生中の曲とマイクのビートで水面に波紋が広がるビジュアライザ。", privacy:"NSMicrophoneUsageDescription=", category:"entertainment"},
-    {repo:"X-image", name:"X画像ダウンローダ", bundleId:"com.example.xmedia", description:"Xアカウントの投稿画像を一覧・保存するアプリ。", privacy:"", category:"utilities"},
-    {repo:"Smartphone-Console", name:"Devブラウザ", bundleId:"com.example.devbrowser", description:"コンソール・要素・ネットワーク・Cookieを確認できる開発者ツール付きブラウザ。", privacy:"", category:"developer"},
-    {repo:"Phone-Clone", name:"電話", bundleId:"com.example.phoneclone", description:"標準の電話アプリ風UIの記録アプリ。", privacy:"", category:"utilities"},
-    {repo:"Spotify-Data-IPA", name:"Spotify統計", bundleId:"com.example.spotifystats", description:"Spotifyの再生履歴からランキングと統計を表示するアプリ。", privacy:"", category:"entertainment"},
-    {repo:"Temporary", name:"仮設工房", bundleId:"com.example.temporarylab", description:"IPA検査・長文マイニング・聴取考古学などの道具集。", privacy:"", category:"utilities"}
+    {repo:"Phone-Clone", name:"電話", bundleId:"com.example.phoneclone", description:"標準の電話アプリ風UIの記録アプリ。", privacy:"", category:"utilities"}
   ]
 };
 var state = load();
@@ -386,7 +411,7 @@ function renderRepos(){
       '<div class="grid2">' +
       field(i,"repo","リポジトリ名",r.repo) +
       field(i,"name","アプリ名",r.name) +
-      field(i,"bundleId","bundle ID（要確認）",r.bundleId) +
+      field(i,"bundleId","bundle ID",r.bundleId) +
       field(i,"iconURL","アイコンURL（空欄ならGitHubアバター）",r.iconURL||"") +
       '</div>' +
       '<label>説明</label><textarea rows="2" data-i="'+i+'" data-k="description">'+esc(r.description||"")+'</textarea>' +
