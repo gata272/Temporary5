@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>配布ソース生成 — 仮設工房</title>
+<meta name="description" content="GitHub ReleaseのIPAから、SideStore / LiveContainer / AltStore互換のapps.jsonを生成します。">
+<!--
+  配布ソース生成 (Temporary Lab)
+  ソースJSON仕様の出典:
+  - AltStore公式「Make A Source」 https://faq.altstore.io/developers/make-a-source
+    (Source/Apps/App Versions/App Permissions の必須キー、versionsの順序=最新判定、
+     appPermissionsはIPAと照合され不一致だとインストール拒否、marketplaceIDは公証アプリのみ)
+  - SideStore公式「App Sources」 https://github.com/sidestore/sidestore-docs/blob/HEAD/docs/advanced/app-sources.mdx
+    (SideStoreはAltStore Sourcesに完全互換。sidestore://source?url= で追加。
+     marketplaceID/Buildを入れると公証ソースと誤認されるため入れない)
+  - LiveContainer: AltStore互換ソースの追加に対応(Sources画面からURL追加)。
+    SideStore公式ドキュメントにもLiveContainer Sourceが実例として挙がっている。
+  GitHub API: 認証なし公開API (api.github.com)。未認証は60回/時/IP。
+-->
+<style>
+:root{
+  --bg:#faf8f4; --surface:#ffffff; --ink:#1c1a17; --muted:#6f6a61;
+  --line:#e3ded3; --accent:#c73e1d; --accent-ink:#ffffff;
+  --ok:#2e7d4f; --warn:#9a6a00; --err:#b3261e;
+  --glass:rgba(250,248,244,.72); --glass-line:rgba(28,26,23,.12);
+}
+@media (prefers-color-scheme:dark){
+  :root{ --bg:#16140f; --surface:#201d17; --ink:#f0ece2; --muted:#a39c8d;
+    --line:#37332a; --accent:#e05a35; --ok:#5cb87f; --warn:#d9a83c; --err:#e5736b;
+    --glass:rgba(32,29,23,.72); --glass-line:rgba(240,236,226,.16); }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;color:var(--ink);line-height:1.7;font-size:16px;
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+  background:
+    radial-gradient(560px 360px at 85% -80px, rgba(199,62,29,.07), rgba(199,62,29,0) 70%),
+    var(--bg);
+  font-variant-numeric:tabular-nums}
+.wrap{max-width:880px;margin:0 auto;padding:40px 24px 160px}
+header{border-bottom:2px solid var(--ink);padding-bottom:24px}
+.kicker{font-size:12px;letter-spacing:.18em;color:var(--muted);margin:0 0 8px}
+h1{font-size:36px;line-height:1.25;margin:0;font-weight:700}
+.lede{color:var(--muted);margin:16px 0 0;max-width:38em}
+h2{font-size:20px;margin:40px 0 8px;line-height:1.4}
+h2 .step{color:var(--accent);margin-right:8px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 16px;max-width:40em}
+label{display:block;font-size:13px;color:var(--muted);margin:16px 0 4px}
+input[type=text],input[type=url],input[type=number],textarea,select{
+  width:100%;min-height:44px;padding:8px 12px;font:inherit;font-size:15px;
+  color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px}
+textarea{line-height:1.6;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+@media (max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:24px 16px 160px}h1{font-size:30px}}
+.repo{border-top:1px solid var(--line);padding:24px 0 8px}
+.repo-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.repo-head .rname{font-size:18px;font-weight:600}
+.status{font-size:13px;color:var(--muted)}
+.status.ok{color:var(--ok)} .status.warn{color:var(--warn)} .status.err{color:var(--err)}
+.spacer{flex:1}
+button{font:inherit;min-height:44px;padding:8px 16px;border-radius:999px;cursor:pointer;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  transition:transform .18s ease, background .18s ease}
+button:active{transform:scale(.97)}
+button.primary{background:var(--accent);border-color:transparent;color:var(--accent-ink);font-weight:600}
+button.small{min-height:44px;padding:4px 14px;font-size:14px}
+button:disabled{opacity:.45;cursor:default}
+details{margin-top:8px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted);font-size:14px}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:12px;
+  padding:16px;overflow:auto;font-size:12.5px;line-height:1.6;max-height:480px;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
+.note{border-left:3px solid var(--accent);padding:4px 0 4px 16px;margin:16px 0;color:var(--muted);font-size:14px}
+.note b{color:var(--ink)}
+ul.checks{list-style:none;padding:0;margin:16px 0;font-size:14px}
+ul.checks li{padding:4px 0;border-bottom:1px solid var(--line)}
+ul.checks .ng{color:var(--err)} ul.checks .fine{color:var(--ok)}
+ol.guide{padding-left:1.4em;margin:8px 0}
+ol.guide li{margin:8px 0}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;word-break:break-all;
+  background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;align-items:center}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:999px;
+  border:1px solid var(--line);background:var(--surface);color:var(--ink);text-decoration:none}
+a.btn:active{transform:scale(.97)}
+.bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));
+  width:min(880px,calc(100% - 32px));z-index:10;
+  display:flex;gap:8px;align-items:center;padding:8px;border-radius:28px;
+  background:var(--glass);border:1px solid var(--glass-line);
+  backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 12px 32px rgba(0,0,0,.14)}
+.bar button{flex:1;border-radius:20px;white-space:nowrap}
+.bar .msg{flex:2;font-size:13px;color:var(--muted);padding:0 8px;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:640px){.bar .msg{display:none}}
+footer{margin-top:40px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <p class="kicker">TEMPORARY LAB</p>
+  <h1>配布ソース生成</h1>
+  <p class="lede">GitHub Releaseに置いたIPAから、SideStore・LiveContainer・AltStoreで購読できる <code>apps.json</code> を作ります。新しいバージョンをReleaseに公開してここで再生成すれば、端末側に更新として現れます。</p>
+</header>
+
+<h2><span class="step">1</span>ソースとリポジトリ</h2>
+<p class="sub">設定はこの端末に保存されます。bundle IDは各アプリのInfo.plistと完全一致が必要です（初期値は推測なので確認してください）。</p>
+<div class="grid2">
+  <div><label for="srcName">ソース名</label><input type="text" id="srcName"></div>
+  <div><label for="srcId">ソース識別子（後から変えると購読側で再追加が必要）</label><input type="text" id="srcId"></div>
+  <div><label for="owner">GitHubユーザー名</label><input type="text" id="owner" autocomplete="off"></div>
+  <div><label for="srcUrl">公開するapps.jsonのURL</label><input type="url" id="srcUrl"></div>
+</div>
+<label for="srcDesc">ソースの説明</label>
+<textarea id="srcDesc" rows="2"></textarea>
+
+<div id="repos"></div>
+<div class="row">
+  <button id="addRepo" type="button">リポジトリを追加</button>
+  <span class="status" id="rate"></span>
+</div>
+
+<h2><span class="step">2</span>Releaseを取得して生成</h2>
+<p class="sub">GitHub公開API（認証なし、60回/時）で各リポジトリのReleaseとIPAアセットを取得します。取得できなくても、各リポジトリの「手動入力」に書けば生成を続けられます。</p>
+<ul class="checks" id="checks"></ul>
+<pre id="preview" aria-label="apps.jsonプレビュー">まだ生成していません。下の「取得して生成」を押してください。</pre>
+
+<h2><span class="step">3</span>ReleaseにIPAがない場合</h2>
+<p class="sub">既存のビルドworkflowに、IPAをReleaseへ添付するステップを足します。追加は2か所だけです。</p>
+<ol class="guide">
+  <li>workflowの先頭付近（<code>jobs:</code> の前）に <code>permissions: contents: write</code> を足す</li>
+  <li>IPAをパッケージするステップの後ろに、下のステップを貼る。<code>APP_VERSION</code> はアプリのバージョン（Info.plistのCFBundleShortVersionString）と一致させる。ここがずれると更新判定が壊れます</li>
+</ol>
+<pre id="snippet"></pre>
+<div class="row"><button id="copySnippet" type="button">スニペットをコピー</button></div>
+
+<h2><span class="step">4</span>公開して購読する</h2>
+<ol class="guide">
+  <li>生成した <code>apps.json</code> をTemporaryリポジトリのルートに置く（GHUploaderやGitHubのWeb編集で可）。GitHub Pagesが有効なら <code id="guideUrl"></code> で公開されます</li>
+  <li><b>SideStore</b>: 下のボタンで追加するか、Sourcesタブの「+」にURLを貼る</li>
+  <li><b>LiveContainer</b>: Sources画面の「+」にURLを貼る（AltStore互換ソースに対応しています）</li>
+  <li><b>AltStore</b>: 下のボタンで追加するか、Sourcesタブの「+」にURLを貼る</li>
+  <li>新しいバージョンを出したら、Release公開後にこのページで再生成して <code>apps.json</code> を置き換える。端末側はソースの更新確認で拾います</li>
+</ol>
+<div class="row">
+  <a class="btn" id="addSide" href="#">SideStoreに追加</a>
+  <a class="btn" id="addAlt" href="#">AltStoreに追加</a>
+  <button id="copyUrl" type="button">ソースURLをコピー</button>
+</div>
+<div class="note"><b>権限の申告について。</b>AltStoreは <code>appPermissions</code> の申告とIPAの中身を照合し、食い違うとインストールを拒否します。マイク・カメラ・写真などを使うアプリは、各リポジトリの詳細欄にプライバシーキーと説明文（Info.plistと一字一句同じもの）を書いてください。公証アプリ用の <code>marketplaceID</code> は入れません（入れるとSideStoreが公証ソースと誤認します）。</div>
+
+<footer>配布ソース生成 — Temporary Lab / 仕様出典: AltStore公式 Make A Source、SideStore公式 App Sources</footer>
+</div>
+
+<div class="bar" role="toolbar" aria-label="操作">
+  <span class="msg" id="barMsg">未生成</span>
+  <button id="fetchBtn" type="button">取得して生成</button>
+  <button id="copyBtn" type="button">コピー</button>
+  <button id="dlBtn" type="button" class="primary">apps.jsonを保存</button>
+</div>
+
+<script>
+"use strict";
+/*CORE START*/
+// ---- 純粋ロジック (nodeテストで抽出する範囲。DOMに触らない) ----
+// 仕様: AltStore公式 https://faq.altstore.io/developers/make-a-source
+function versionFromTag(tag){
+  if(!tag) return "";
+  var m = String(tag).trim().match(/^v?(\d+(?:\.\d+){0,3})(?:[-+].*)?$/i);
+  return m ? m[1] : String(tag).trim().replace(/^v/i,"");
+}
+function pickIpaAsset(assets){
+  if(!Array.isArray(assets)) return null;
+  var ipas = assets.filter(function(a){
+    return a && typeof a.name === "string" && /\.ipa$/i.test(a.name) && a.browser_download_url;
+  });
+  if(!ipas.length) return null;
+  ipas.sort(function(a,b){ return (b.size||0) - (a.size||0); });
+  return ipas[0];
+}
+// releases: GitHub APIのRelease配列 → versions配列 (新しい順を維持。順序が最新判定に使われる)
+function versionsFromReleases(releases, maxVersions){
+  var out = [];
+  if(!Array.isArray(releases)) return out;
+  for(var i=0;i<releases.length && out.length<(maxVersions||5);i++){
+    var r = releases[i];
+    if(!r || r.draft) continue;
+    var asset = pickIpaAsset(r.assets);
+    if(!asset) continue;
+    var v = {
+      version: versionFromTag(r.tag_name),
+      date: (r.published_at || r.created_at || "").slice(0,10),
+      downloadURL: asset.browser_download_url,
+      size: asset.size || 0
+    };
+    var notes = (r.body || "").trim();
+    if(notes) v.localizedDescription = notes.slice(0, 2000);
+    out.push(v);
+  }
+  return out;
+}
+function parsePrivacy(text){
+  var out = {};
+  String(text||"").split("\n").forEach(function(line){
+    var i = line.indexOf("=");
+    if(i > 0){
+      var k = line.slice(0,i).trim(), val = line.slice(i+1).trim();
+      if(k && val) out[k] = val;
+    }
+  });
+  return out;
+}
+function parseList(text){
+  return String(text||"").split(/[,\n]/).map(function(s){return s.trim();}).filter(Boolean);
+}
+// state: {sourceName, sourceId, sourceURL, sourceDescription, owner, apps:[{repo,name,bundleId,iconURL,description,subtitle,category,entitlements,privacy,versions:[...]}]}
+function buildSource(state){
+  var apps = (state.apps||[]).filter(function(a){ return a && a.versions && a.versions.length; })
+    .map(function(a){
+      var app = {
+        name: a.name || a.repo,
+        bundleIdentifier: a.bundleId || "",
+        developerName: state.owner || "",
+        localizedDescription: a.description || "",
+        iconURL: a.iconURL || "",
+        tintColor: "#C73E1D",
+        category: a.category || "utilities",
+        versions: a.versions,
+        appPermissions: {
+          entitlements: parseList(a.entitlements),
+          privacy: parsePrivacy(a.privacy)
+        }
+      };
+      if(a.subtitle) app.subtitle = a.subtitle;
+      return app;
+    });
+  var src = {
+    name: state.sourceName || "My Apps",
+    identifier: state.sourceId || "",
+    subtitle: "自作アプリの配布ソース",
+    description: state.sourceDescription || "",
+    iconURL: state.owner ? "https://github.com/" + state.owner + ".png" : "",
+    website: state.sourceURL || "",
+    tintColor: "#C73E1D",
+    featuredApps: apps.slice(0,5).map(function(a){ return a.bundleIdentifier; }),
+    apps: apps,
+    news: []
+  };
+  if(state.sourceURL) src.sourceURL = state.sourceURL;
+  return src;
+}
+// 公式仕様の必須キー検証。問題点の文字列配列を返す (空なら合格)
+function validateSource(src){
+  var problems = [];
+  if(!src || typeof src !== "object") return ["ソースがオブジェクトではありません"];
+  if(!src.name) problems.push("source.name がありません");
+  if(!Array.isArray(src.apps)) problems.push("source.apps が配列ではありません");
+  if("marketplaceID" in src) problems.push("marketplaceID は公証アプリ専用です。入れるとSideStoreが誤認します");
+  var seen = {};
+  (src.apps||[]).forEach(function(app, i){
+    var p = "apps[" + i + "]" + (app && app.name ? "(" + app.name + ")" : "");
+    if(!app.name) problems.push(p + ": name がありません");
+    if(!app.bundleIdentifier) problems.push(p + ": bundleIdentifier がありません");
+    else if(seen[app.bundleIdentifier]) problems.push(p + ": bundleIdentifier が重複しています");
+    else seen[app.bundleIdentifier] = true;
+    if(!app.developerName) problems.push(p + ": developerName がありません");
+    if(app.localizedDescription === undefined) problems.push(p + ": localizedDescription がありません");
+    if(!app.iconURL) problems.push(p + ": iconURL がありません");
+    if("marketplaceID" in app) problems.push(p + ": marketplaceID は入れないでください");
+    if(!app.appPermissions || !Array.isArray(app.appPermissions.entitlements) ||
+       typeof app.appPermissions.privacy !== "object" || app.appPermissions.privacy === null)
+      problems.push(p + ": appPermissions (entitlements配列/privacy辞書) が必要です");
+    if(!Array.isArray(app.versions) || !app.versions.length){
+      problems.push(p + ": versions が空です");
+    } else {
+      app.versions.forEach(function(v, j){
+        var q = p + ".versions[" + j + "]";
+        if(!v.version) problems.push(q + ": version がありません");
+        if(!v.date || isNaN(Date.parse(v.date))) problems.push(q + ": date がISO 8601ではありません");
+        if(!v.downloadURL || !/^https:\/\//.test(v.downloadURL)) problems.push(q + ": downloadURL がhttpsではありません");
+        if(typeof v.size !== "number" || !(v.size > 0)) problems.push(q + ": size (バイト数) が必要です");
+      });
+    }
+  });
+  if(Array.isArray(src.apps) && !src.apps.length) problems.push("アプリが1つも入っていません");
+  return problems;
+}
+function workflowSnippet(appName){
+  return [
+    "# workflowの先頭付近に一度だけ:",
+    "# permissions:",
+    "#   contents: write",
+    "",
+    "      - name: Release IPA",
+    "        if: github.ref == 'refs/heads/main'",
+    "        env:",
+    "          GH_TOKEN: ${{ github.token }}",
+    "          APP_VERSION: \"1.0.0\"   # Info.plistのCFBundleShortVersionStringと一致させる",
+    "        run: |",
+    "          IPA=$(ls *.ipa | head -1)",
+    "          TAG=\"v${APP_VERSION}\"",
+    "          gh release create \"$TAG\" \"$IPA\" \\",
+    "            --title \"" + (appName || "App") + " ${APP_VERSION}\" \\",
+    "            --notes \"GitHub Actions build ${{ github.run_number }}\" \\",
+    "          || gh release upload \"$TAG\" \"$IPA\" --clobber"
+  ].join("\n");
+}
+/*CORE END*/
+
+// ---- 状態 ----
+var LS_KEY = "temporary-lab-sourcegen-v1";
+var DEFAULTS = {
+  sourceName: "たの自作アプリ",
+  sourceId: "com.example.gata272.source",
+  owner: "gata272",
+  sourceURL: "https://gata272.github.io/Temporary/apps.json",
+  sourceDescription: "自作IPAの配布ソース。GitHub Actionsでビルドした未署名IPAを公開しています。",
+  repos: [
+    {repo:"GlassRain", name:"ガラスの雨", bundleId:"com.example.glassrain", description:"再生中の曲とマイクのビートで水面に波紋が広がるビジュアライザ。", privacy:"NSMicrophoneUsageDescription=", category:"entertainment"},
+    {repo:"X-image", name:"X画像ダウンローダ", bundleId:"com.example.xmedia", description:"Xアカウントの投稿画像を一覧・保存するアプリ。", privacy:"", category:"utilities"},
+    {repo:"Smartphone-Console", name:"Devブラウザ", bundleId:"com.example.devbrowser", description:"コンソール・要素・ネットワーク・Cookieを確認できる開発者ツール付きブラウザ。", privacy:"", category:"developer"},
+    {repo:"Phone-Clone", name:"電話", bundleId:"com.example.phoneclone", description:"標準の電話アプリ風UIの記録アプリ。", privacy:"", category:"utilities"},
+    {repo:"Spotify-Data-IPA", name:"Spotify統計", bundleId:"com.example.spotifystats", description:"Spotifyの再生履歴からランキングと統計を表示するアプリ。", privacy:"", category:"entertainment"},
+    {repo:"Temporary", name:"仮設工房", bundleId:"com.example.temporarylab", description:"IPA検査・長文マイニング・聴取考古学などの道具集。", privacy:"", category:"utilities"}
+  ]
+};
+var state = load();
+var fetched = {};   // repo -> {versions, status, kind}
+var generated = null;
+
+function load(){
+  try{
+    var raw = localStorage.getItem(LS_KEY);
+    if(raw){ var s = JSON.parse(raw); if(s && Array.isArray(s.repos)) return s; }
+  }catch(e){}
+  return JSON.parse(JSON.stringify(DEFAULTS));
+}
+function save(){
+  readMeta();
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
+}
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+function readMeta(){
+  state.sourceName = $("srcName").value.trim();
+  state.sourceId = $("srcId").value.trim();
+  state.owner = $("owner").value.trim();
+  state.sourceURL = $("srcUrl").value.trim();
+  state.sourceDescription = $("srcDesc").value.trim();
+}
+function writeMeta(){
+  $("srcName").value = state.sourceName||"";
+  $("srcId").value = state.sourceId||"";
+  $("owner").value = state.owner||"";
+  $("srcUrl").value = state.sourceURL||"";
+  $("srcDesc").value = state.sourceDescription||"";
+  updateGuide();
+}
+function updateGuide(){
+  var url = $("srcUrl").value.trim();
+  $("guideUrl").textContent = url;
+  $("addSide").href = "sidestore://source?url=" + encodeURIComponent(url);
+  $("addAlt").href = "altstore://source?url=" + encodeURIComponent(url);
+}
+
+var CATEGORIES = ["utilities","developer","entertainment","games","lifestyle","photo-video","social","other"];
+function renderRepos(){
+  var box = $("repos");
+  box.innerHTML = "";
+  state.repos.forEach(function(r, i){
+    var f = fetched[r.repo] || {};
+    var div = document.createElement("section");
+    div.className = "repo";
+    div.innerHTML =
+      '<div class="repo-head"><span class="rname">' + esc(r.repo||"(未入力)") + '</span>' +
+      '<span class="status ' + esc(f.kind||"") + '">' + esc(f.status||"未取得") + '</span>' +
+      '<span class="spacer"></span>' +
+      '<button type="button" class="small" data-act="snippet">workflowスニペット</button>' +
+      '<button type="button" class="small" data-act="remove">削除</button></div>' +
+      '<div class="grid2">' +
+      field(i,"repo","リポジトリ名",r.repo) +
+      field(i,"name","アプリ名",r.name) +
+      field(i,"bundleId","bundle ID（要確認）",r.bundleId) +
+      field(i,"iconURL","アイコンURL（空欄ならGitHubアバター）",r.iconURL||"") +
+      '</div>' +
+      '<label>説明</label><textarea rows="2" data-i="'+i+'" data-k="description">'+esc(r.description||"")+'</textarea>' +
+      '<details><summary>詳細（カテゴリ・権限申告・手動入力）</summary>' +
+      '<label>カテゴリ</label><select data-i="'+i+'" data-k="category">' +
+        CATEGORIES.map(function(c){ return '<option value="'+c+'"'+(r.category===c?" selected":"")+'>'+c+'</option>'; }).join("") +
+      '</select>' +
+      '<label>entitlements（カンマ区切り、なければ空欄）</label>' +
+      '<input type="text" data-i="'+i+'" data-k="entitlements" value="'+esc(r.entitlements||"")+'">' +
+      '<label>プライバシーキー（1行に「キー=説明文」。説明文はInfo.plistと完全一致）</label>' +
+      '<textarea rows="2" data-i="'+i+'" data-k="privacy" placeholder="NSMicrophoneUsageDescription=ビート検出のためにマイクを使います">'+esc(r.privacy||"")+'</textarea>' +
+      '<p class="sub">手動入力（API取得に失敗したとき、またはReleaseを使わないとき）</p>' +
+      '<div class="grid2">' +
+      field(i,"mVersion","バージョン",r.mVersion||"") +
+      field(i,"mDate","日付 (YYYY-MM-DD)",r.mDate||"") +
+      field(i,"mURL","IPAのダウンロードURL",r.mURL||"") +
+      field(i,"mSize","サイズ (バイト)",r.mSize||"") +
+      '</div></details>';
+    box.appendChild(div);
+  });
+  box.querySelectorAll("[data-k]").forEach(function(el){
+    el.addEventListener("input", function(){
+      state.repos[+el.dataset.i][el.dataset.k] = el.value;
+      save();
+      if(el.dataset.k === "repo") renderReposSoon();
+    });
+    el.addEventListener("change", save);
+  });
+  box.querySelectorAll("[data-act]").forEach(function(btn, idx){
+    btn.addEventListener("click", function(){
+      var i = Math.floor(idx/2);
+      if(btn.dataset.act === "remove"){
+        state.repos.splice(i,1); save(); renderRepos();
+      }else{
+        $("snippet").textContent = workflowSnippet(state.repos[i].name || state.repos[i].repo);
+        $("snippet").scrollIntoView({behavior:"smooth", block:"center"});
+      }
+    });
+  });
+}
+var renderTimer = null;
+function renderReposSoon(){
+  clearTimeout(renderTimer);
+  renderTimer = setTimeout(renderRepos, 1200);
+}
+function field(i,k,label,val){
+  return '<div><label>'+esc(label)+'</label><input type="text" data-i="'+i+'" data-k="'+k+'" value="'+esc(val||"")+'" autocomplete="off"></div>';
+}
+
+function manualVersions(r){
+  if(r.mVersion && r.mURL && +r.mSize > 0){
+    return [{version:r.mVersion.trim(), date:(r.mDate||"").trim(),
+             downloadURL:r.mURL.trim(), size:+r.mSize}];
+  }
+  return [];
+}
+function currentApps(){
+  readMeta();
+  return state.repos.map(function(r){
+    var f = fetched[r.repo];
+    var versions = (f && f.versions && f.versions.length) ? f.versions : manualVersions(r);
+    return {
+      repo:r.repo, name:r.name, bundleId:r.bundleId,
+      iconURL:(r.iconURL||"").trim() || (state.owner ? "https://github.com/"+state.owner+".png" : ""),
+      description:r.description, category:r.category,
+      entitlements:r.entitlements, privacy:r.privacy, versions:versions
+    };
+  });
+}
+function generate(){
+  var src = buildSource({
+    sourceName:state.sourceName, sourceId:state.sourceId, sourceURL:state.sourceURL,
+    sourceDescription:state.sourceDescription, owner:state.owner, apps:currentApps()
+  });
+  generated = src;
+  $("preview").textContent = JSON.stringify(src, null, 2);
+  var problems = validateSource(src);
+  var checks = $("checks");
+  if(!problems.length){
+    checks.innerHTML = '<li><span class="fine">検証OK</span> — アプリ' + src.apps.length +
+      '件、必須フィールドは仕様どおりです。bundle IDと権限申告が実物と一致しているかだけ確認してください。</li>';
+    $("barMsg").textContent = "生成済み（アプリ" + src.apps.length + "件）";
+  }else{
+    checks.innerHTML = problems.map(function(p){
+      return '<li><span class="ng">要修正</span> ' + esc(p) + '</li>';
+    }).join("");
+    $("barMsg").textContent = "要修正 " + problems.length + "件";
+  }
+  save();
+  return src;
+}
+
+async function fetchRepo(r){
+  var url = "https://api.github.com/repos/" + encodeURIComponent(state.owner) + "/" +
+            encodeURIComponent(r.repo) + "/releases?per_page=10";
+  var res = await fetch(url, {headers:{"Accept":"application/vnd.github+json"}});
+  var remain = res.headers.get("x-ratelimit-remaining");
+  if(remain !== null) $("rate").textContent = "GitHub API残り " + remain + "回/時";
+  if(res.status === 403 || res.status === 429){
+    var reset = res.headers.get("x-ratelimit-reset");
+    var when = reset ? new Date(+reset*1000).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"}) : "";
+    throw new Error("APIレート制限（未認証60回/時）" + (when ? "。回復は" + when + "ごろ" : "") + "。手動入力で生成を続けられます");
+  }
+  if(res.status === 404) throw new Error("リポジトリが見つかりません（名前と公開状態を確認）");
+  if(!res.ok) throw new Error("GitHub APIエラー " + res.status);
+  var releases = await res.json();
+  var versions = versionsFromReleases(releases, 5);
+  if(!versions.length){
+    return {versions:[], kind:"warn",
+      status:"ReleaseにIPAがありません。下のworkflowスニペットで添付してください"};
+  }
+  return {versions:versions, kind:"ok",
+    status:"最新 " + versions[0].version + "（" + versions[0].date + "、" +
+      Math.round(versions[0].size/1048576*10)/10 + "MB）／全" + versions.length + "版"};
+}
+
+$("fetchBtn").addEventListener("click", async function(){
+  readMeta(); save();
+  if(!state.owner){ $("barMsg").textContent = "GitHubユーザー名を入れてください"; return; }
+  var btn = $("fetchBtn"); btn.disabled = true; btn.textContent = "取得中…";
+  for(var i=0;i<state.repos.length;i++){
+    var r = state.repos[i];
+    if(!r.repo) continue;
+    fetched[r.repo] = {status:"取得中…", kind:""};
+    renderRepos();
+    try{
+      fetched[r.repo] = await fetchRepo(r);
+    }catch(e){
+      fetched[r.repo] = {versions:[], kind:"err",
+        status:(e && e.message ? e.message : "取得に失敗しました") + "（手動入力があればそちらで生成します）"};
+    }
+    renderRepos();
+  }
+  btn.disabled = false; btn.textContent = "取得して生成";
+  generate();
+});
+function copyText(text, msg){
+  function done(){ $("barMsg").textContent = msg; }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, function(){ fallback(); });
+  }else fallback();
+  function fallback(){
+    var ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta);
+    ta.select(); try{ document.execCommand("copy"); }catch(e){}
+    ta.remove(); done();
+  }
+}
+$("copyBtn").addEventListener("click", function(){
+  if(!generated) generate();
+  copyText(JSON.stringify(generated, null, 2), "apps.jsonをコピーしました");
+});
+$("dlBtn").addEventListener("click", function(){
+  if(!generated) generate();
+  var blob = new Blob([JSON.stringify(generated, null, 2) + "\n"], {type:"application/json"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "apps.json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+  $("barMsg").textContent = "apps.jsonを保存しました";
+});
+$("copySnippet").addEventListener("click", function(){
+  copyText($("snippet").textContent, "スニペットをコピーしました");
+});
+$("copyUrl").addEventListener("click", function(){
+  copyText($("srcUrl").value.trim(), "ソースURLをコピーしました");
+});
+$("addRepo").addEventListener("click", function(){
+  state.repos.push({repo:"", name:"", bundleId:"com.example.", description:"", privacy:"", category:"utilities"});
+  save(); renderRepos();
+});
+["srcName","srcId","owner","srcUrl","srcDesc"].forEach(function(id){
+  $(id).addEventListener("input", function(){ save(); updateGuide(); });
+});
+
+writeMeta();
+renderRepos();
+$("snippet").textContent = workflowSnippet("App");
+generate();
+</script>
+</body>
+</html>
