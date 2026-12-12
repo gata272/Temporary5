@@ -54,14 +54,14 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 }
 .wrap{max-width:880px;margin:0 auto;padding:40px 24px 160px}
 header{border-bottom:1px solid var(--line);padding-bottom:24px}
-h1{font-size:36px;line-height:1.25;margin:0;font-weight:600;letter-spacing:-.01em}
-.lede{color:var(--muted);margin:16px 0 0;max-width:38em}
+h1{text-wrap:balance;font-size:36px;line-height:1.25;margin:0;font-weight:600;letter-spacing:-.01em}
+.lede{text-wrap:pretty;color:var(--muted);margin:16px 0 0;max-width:38em}
 h2{font-size:20px;margin:40px 0 8px;line-height:1.4}
 h2 .step{color:var(--accent);margin-right:8px}
-.sub{color:var(--muted);font-size:14px;margin:0 0 16px;max-width:40em}
+.sub{text-wrap:pretty;color:var(--muted);font-size:14px;margin:0 0 16px;max-width:40em}
 label{display:block;font-size:13px;color:var(--muted);margin:16px 0 4px}
 input[type=text],input[type=url],input[type=number],textarea,select{
-  width:100%;min-height:44px;padding:8px 12px;font:inherit;font-size:15px;
+  width:100%;min-height:44px;padding:8px 12px;font:inherit;font-size:16px;
   color:var(--ink);background:var(--surface-2);border:1px solid transparent;border-radius:12px}
 textarea{line-height:1.6;resize:vertical}
 input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
@@ -82,10 +82,13 @@ button.primary{background:rgb(199 62 29 / .92);border-color:transparent;color:va
   box-shadow:0 10px 24px rgb(199 62 29 / .28),inset 0 1px 0 rgb(255 255 255 / .45),inset 0 -1px 0 rgb(0 0 0 / .12)}
 button.small{min-height:44px;padding:4px 14px;font-size:14px}
 button:disabled{opacity:.45;cursor:default}
+button:disabled:active{transform:none}
+button:focus-visible,a.btn:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (hover:hover){button:hover:not(:disabled),a.btn:hover{background:var(--surface-2)}button.primary:hover{background:rgb(199 62 29 / .92)}}
 details{margin-top:8px}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted);font-size:14px}
 pre{background:var(--surface-2);border:1px solid var(--line);border-radius:20px;
-  padding:16px;overflow:auto;font-size:12.5px;line-height:1.6;max-height:480px;
+  padding:16px;overflow:auto;overscroll-behavior:contain;font-size:12.5px;line-height:1.6;max-height:480px;
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
 .note{border-left:3px solid var(--accent);padding:4px 0 4px 16px;margin:16px 0;color:var(--muted);font-size:14px}
 .note b{color:var(--ink);font-weight:600}
@@ -102,7 +105,7 @@ a.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;bo
   -webkit-tap-highlight-color:transparent;transition:transform .15s var(--ease),background .2s var(--ease)}
 a.btn:active{transform:scale(.97)}
 .bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));
-  width:min(880px,calc(100% - 32px));z-index:10;
+  width:min(832px,calc(100% - 32px));z-index:10;
   display:flex;gap:8px;align-items:center;padding:8px;border-radius:28px;
   background:var(--glass);border:1px solid var(--glass-line);
   backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
@@ -128,7 +131,7 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;border-top:1px solid va
 <div class="wrap">
 <header>
   <h1>配布ソース生成</h1>
-  <p class="lede">GitHub Releaseに置いたIPAから、SideStore・LiveContainer・AltStoreで購読できる <code>apps.json</code> を作ります。新しいバージョンをReleaseに公開してここで再生成すれば、端末側に更新として現れます。</p>
+  <p class="lede">GitHub Releaseに置いたIPAから、SideStore・LiveContainer・AltStoreで購読できる <code>apps.json</code> を作ります。</p>
 </header>
 
 <h2><span class="step">1</span>ソースとリポジトリ</h2>
@@ -165,17 +168,16 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;border-top:1px solid va
 <h2><span class="step">4</span>公開して購読する</h2>
 <ol class="guide">
   <li>生成した <code>apps.json</code> をTemporary5リポジトリのルートに置く（GHUploaderやGitHubのWeb編集で可）。GitHub Pagesが有効なら <code id="guideUrl"></code> で公開されます</li>
-  <li><b>SideStore</b>: 下のボタンで追加するか、Sourcesタブの「+」にURLを貼る</li>
+  <li><b>SideStore・AltStore</b>: 下のボタンで追加するか、Sourcesタブの「+」にURLを貼る</li>
   <li><b>LiveContainer</b>: Sources画面の「+」にURLを貼る（AltStore互換ソースに対応しています）</li>
-  <li><b>AltStore</b>: 下のボタンで追加するか、Sourcesタブの「+」にURLを貼る</li>
   <li>新しいバージョンを出したら、Release公開後にこのページで再生成して <code>apps.json</code> を置き換える。端末側はソースの更新確認で拾います</li>
 </ol>
 <div class="row">
-  <a class="btn" id="addSide" href="#">SideStoreに追加</a>
-  <a class="btn" id="addAlt" href="#">AltStoreに追加</a>
+  <a class="btn" id="addSide" href="#">ソースをSideStoreに追加</a>
+  <a class="btn" id="addAlt" href="#">ソースをAltStoreに追加</a>
   <button id="copyUrl" type="button">ソースURLをコピー</button>
 </div>
-<div class="note"><b>権限の申告について。</b>AltStoreは <code>appPermissions</code> の申告とIPAの中身を照合し、食い違うとインストールを拒否します。マイク・カメラ・写真などを使うアプリは、各リポジトリの詳細欄にプライバシーキーと説明文（Info.plistと一字一句同じもの）を書いてください。公証アプリ用の <code>marketplaceID</code> は入れません（入れるとSideStoreが公証ソースと誤認します）。</div>
+<div class="note"><b>権限の申告について。</b>AltStoreは <code>appPermissions</code> の申告とIPAの中身を照合し、食い違うとインストールを拒否します。マイク・カメラ・写真などを使うアプリは、各リポジトリの詳細欄に申告を書いてください。公証アプリ用の <code>marketplaceID</code> は入れません（入れるとSideStoreが公証ソースと誤認します）。</div>
 
 <footer>配布ソース生成 / 仕様出典: AltStore公式 Make A Source、SideStore公式 App Sources</footer>
 </div>
@@ -183,7 +185,7 @@ footer{margin-top:40px;color:var(--muted);font-size:12px;border-top:1px solid va
 <div class="bar" role="toolbar" aria-label="操作">
   <span class="msg" id="barMsg">未生成</span>
   <button id="fetchBtn" type="button">取得して生成</button>
-  <button id="copyBtn" type="button">コピー</button>
+  <button id="copyBtn" type="button">apps.jsonをコピー</button>
   <button id="dlBtn" type="button" class="primary">apps.jsonを保存</button>
 </div>
 
@@ -288,12 +290,12 @@ function validateSource(src){
   (src.apps||[]).forEach(function(app, i){
     var p = "apps[" + i + "]" + (app && app.name ? "(" + app.name + ")" : "");
     if(!app.name) problems.push(p + ": name がありません");
-    if(!app.bundleIdentifier) problems.push(p + ": bundleIdentifier がありません");
+    if(!app.bundleIdentifier) problems.push(p + ": bundleIdentifier がありません（リポジトリ欄のbundle IDを入力）");
     else if(seen[app.bundleIdentifier]) problems.push(p + ": bundleIdentifier が重複しています");
     else seen[app.bundleIdentifier] = true;
     if(!app.developerName) problems.push(p + ": developerName がありません");
     if(app.localizedDescription === undefined) problems.push(p + ": localizedDescription がありません");
-    if(!app.iconURL) problems.push(p + ": iconURL がありません");
+    if(!app.iconURL) problems.push(p + ": iconURL がありません（アイコンURLかGitHubユーザー名を入力）");
     if("marketplaceID" in app) problems.push(p + ": marketplaceID は入れないでください");
     if(!app.appPermissions || !Array.isArray(app.appPermissions.entitlements) ||
        typeof app.appPermissions.privacy !== "object" || app.appPermissions.privacy === null)
@@ -406,8 +408,8 @@ function renderRepos(){
       '<div class="repo-head"><span class="rname">' + esc(r.repo||"(未入力)") + '</span>' +
       '<span class="status ' + esc(f.kind||"") + '">' + esc(f.status||"未取得") + '</span>' +
       '<span class="spacer"></span>' +
-      '<button type="button" class="small" data-act="snippet">workflowスニペット</button>' +
-      '<button type="button" class="small" data-act="remove">削除</button></div>' +
+      '<button type="button" class="small" data-act="snippet">スニペットを表示</button>' +
+      '<button type="button" class="small" data-act="remove">リポジトリを削除</button></div>' +
       '<div class="grid2">' +
       field(i,"repo","リポジトリ名",r.repo) +
       field(i,"name","アプリ名",r.name) +
@@ -433,10 +435,13 @@ function renderRepos(){
     box.appendChild(div);
   });
   box.querySelectorAll("[data-k]").forEach(function(el){
+    el.addEventListener("compositionstart", function(){ el.dataset.composing = "1"; });
+    el.addEventListener("compositionend", function(){ delete el.dataset.composing; });
     el.addEventListener("input", function(){
       state.repos[+el.dataset.i][el.dataset.k] = el.value;
       save();
-      if(el.dataset.k === "repo") renderReposSoon();
+      if(el.dataset.k === "repo" && !el.dataset.composing) renderReposSoon();
+      markStale();
     });
     el.addEventListener("change", save);
   });
@@ -530,7 +535,7 @@ async function fetchRepo(r){
 
 $("fetchBtn").addEventListener("click", async function(){
   readMeta(); save();
-  if(!state.owner){ $("barMsg").textContent = "GitHubユーザー名を入れてください"; return; }
+  if(!state.owner){ $("barMsg").textContent = "GitHubユーザー名を入れてください"; $("owner").scrollIntoView({behavior:"smooth",block:"center"}); $("owner").focus(); return; }
   var btn = $("fetchBtn"); btn.disabled = true; btn.textContent = "取得中…";
   for(var i=0;i<state.repos.length;i++){
     var r = state.repos[i];
@@ -561,11 +566,11 @@ function copyText(text, msg){
   }
 }
 $("copyBtn").addEventListener("click", function(){
-  if(!generated) generate();
+  generate();
   copyText(JSON.stringify(generated, null, 2), "apps.jsonをコピーしました");
 });
 $("dlBtn").addEventListener("click", function(){
-  if(!generated) generate();
+  generate();
   var blob = new Blob([JSON.stringify(generated, null, 2) + "\n"], {type:"application/json"});
   var a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -585,8 +590,11 @@ $("addRepo").addEventListener("click", function(){
   save(); renderRepos();
 });
 ["srcName","srcId","owner","srcUrl","srcDesc"].forEach(function(id){
-  $(id).addEventListener("input", function(){ save(); updateGuide(); });
+  $(id).addEventListener("input", function(){ save(); updateGuide(); markStale(); });
 });
+function markStale(){
+  if(generated) $("barMsg").textContent = "設定が変わりました。コピー・保存時に再生成します";
+}
 
 writeMeta();
 renderRepos();
